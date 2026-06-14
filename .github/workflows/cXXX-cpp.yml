@@ -1,0 +1,51 @@
+name: C/C++ CI
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request:
+    branches: [ "master" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+    - name: Install Missing Tools
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y nasm build-essential uuid-dev python3
+
+    - uses: actions/checkout@v3
+      with:
+        repository: tianocore/edk2
+        ref: 'edk2-stable202205'
+        submodules: true
+        path: edk2
+
+    - uses: actions/checkout@v3
+      with:
+        path: edk2/SmokelessRuntimeEFIPatcher
+
+    # SREP i stare EDK2 wymagają Pythona 3 jako domyślnego 'python'
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.x'
+
+    - name: Build Base Tools
+      working-directory: edk2
+      run: make -C BaseTools
+
+    - name: Build SREP
+      working-directory: edk2
+      shell: bash --login {0}
+      run: |
+        export EDK_tools_path=$(pwd)/BaseTools
+        source edksetup.sh BaseTools
+        build -b RELEASE -t GCC5 -p SmokelessRuntimeEFIPatcher/SmokelessRuntimeEFIPatcher.dsc -a X64
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: "SREP"
+        path: edk2/Build/SmokelessRuntimeEFIPatcher/RELEASE_GCC5/X64/SmokelessRuntimeEFIPatcher.efi
